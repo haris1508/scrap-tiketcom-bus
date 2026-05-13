@@ -1,0 +1,11 @@
+# Abaikan file output (Excel & JSON) - opsional, hapus baris ini kalau mau disimpan di repo
+# *.xlsx
+# *.json
+
+# Python
+__pycache__/
+*.pyc
+.env
+
+# macOS
+.DS_Store
