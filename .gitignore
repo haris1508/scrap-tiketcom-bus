@@ -2,6 +2,9 @@
 # *.xlsx
 # *.json
 
+# Log lokal (jangan di-commit)
+*.log
+
 # Python
 __pycache__/
 *.pyc

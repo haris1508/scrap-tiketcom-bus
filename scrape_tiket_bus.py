@@ -31,6 +31,7 @@ RUTE = [
 OUT_DIR  = Path(__file__).parent
 DATE_STR = H.strftime("%y%m%d")
 OUT_XLSX = OUT_DIR / f"{DATE_STR}-hasil_bus_tiket.xlsx"
+OUT_CSV  = OUT_DIR / f"{DATE_STR}-hasil_bus_tiket.csv"
 OUT_JSON = OUT_DIR / f"{DATE_STR}-hasil_bus_tiket.json"
 
 API_BASE       = "https://www.tiket.com/ms-gateway/tix-bus-demand/v6/search"
@@ -45,18 +46,21 @@ def build_url(id_asal: str, id_tujuan: str, tanggal: date) -> str:
 # ── Panggil API ────────────────────────────────────────────────────────────────
 def call_api(session: cffi_requests.Session, id_asal: str, id_tujuan: str, tanggal: date) -> dict | None:
     url = build_url(id_asal, id_tujuan, tanggal)
+    token = session.cookies.get("session_access_token", "")
+    device = session.cookies.get("device_id", DEVICE_ID)
     headers = {
         "Accept":           "application/json, text/plain, */*",
         "Accept-Language":  "id-ID,id;q=0.9",
-        "Referer":          "https://www.tiket.com/",
+        "Referer":          f"https://www.tiket.com/en-id/bus-travel/search?origin={id_asal}&destination={id_tujuan}",
         "Origin":           "https://www.tiket.com",
         "lang":             "id",
         "x-currency":       "IDR",
-        "deviceid":         DEVICE_ID,
+        "deviceid":         device,
         "countrycode":      "id",
         "x-country-code":   "id",
         "x-request-id":     CORRELATION_ID,
         "x-correlation-id": "".join(random.choices(string.ascii_letters + string.digits, k=6)),
+        "Authorization":    f"Bearer {token}",
     }
     try:
         r = session.get(url, headers=headers, timeout=30)
@@ -104,6 +108,14 @@ def main():
 
     session = cffi_requests.Session(impersonate="chrome124")
 
+    # Buka halaman utama dulu untuk dapatkan Cloudflare cookies + session token
+    print("\n  🌐 Warming up session (Cloudflare)...")
+    session.get("https://www.tiket.com/", timeout=30)
+    time.sleep(2)
+    session.get("https://www.tiket.com/en-id/bus-travel", timeout=30)
+    time.sleep(2)
+    print("  ✓ Session siap\n")
+
     semua: list[dict] = []
     total = len(RUTE) * len(TANGGAL_LIST)
     n = 0
@@ -138,7 +150,7 @@ def main():
     if semua:
         df = pd.DataFrame(semua)[KOLOM]
 
-        OUT_JSON.write_text(json.dumps(semua, ensure_ascii=False, indent=2), encoding="utf-8")
+        # OUT_JSON.write_text(json.dumps(semua, ensure_ascii=False, indent=2), encoding="utf-8")
 
         from openpyxl import Workbook
         from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
@@ -209,10 +221,13 @@ def main():
 
         wb.save(OUT_XLSX)
 
+        # CSV dengan header berlabel sama seperti Excel (dibaca analisis_kategori.py)
+        df.rename(columns=HEADER_LABELS).to_csv(OUT_CSV, index=False)
+
         print("\n" + "=" * 60)
         print(f"  ✅ Selesai! {len(df)} baris total")
         print(f"  📊 Excel → {OUT_XLSX.name}")
-        print(f"  📄 JSON  → {OUT_JSON.name}")
+        print(f"  📄 CSV   → {OUT_CSV.name}")
         print("=" * 60)
         print(df.to_string(index=False))
     else:
